@@ -130,3 +130,19 @@ func TestBuildCancelledBeforeWork(t *testing.T) {
 		t.Fatalf("expected cancellation, got %v", err)
 	}
 }
+
+func TestBoundedBuildLog(t *testing.T) {
+	log := &boundedBuildLog{limit: 8}
+	for _, chunk := range []string{"abc", "defghi", "0123456789", "xyz"} {
+		n, err := log.Write([]byte(chunk))
+		if err != nil || n != len(chunk) {
+			t.Fatalf("unexpected write: %d, %v", n, err)
+		}
+		if len(log.String()) > 8 {
+			t.Fatal("log exceeded limit")
+		}
+	}
+	if got := log.String(); got != "56789xyz" {
+		t.Fatalf("unexpected log tail: %q", got)
+	}
+}
