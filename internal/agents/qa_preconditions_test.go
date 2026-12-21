@@ -23,3 +23,14 @@ func TestQARequiresBuildRunner(t *testing.T) {
 		t.Fatal("QA passed without build evidence")
 	}
 }
+
+func TestQARejectsEmptySource(t *testing.T) {
+	agent := &QAAgent{}
+	out, err := agent.Execute(context.Background(), temporal.QAInput{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Passed || len(out.Issues) != 1 || out.Issues[0].Severity != "blocking" {
+		t.Fatalf("expected blocking empty-source issue, got %+v", out)
+	}
+}
