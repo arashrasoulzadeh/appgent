@@ -114,14 +114,13 @@ func (a *QAAgent) Execute(ctx context.Context, in temporal.QAInput) (temporal.QA
 	// explicit unchecked result rather than claiming success.
 	if builder != nil && len(in.Files) > 0 {
 		ensureTsConfigPathAlias(in.Files)
-		// basePath's actual value doesn't affect whether the build
-		// succeeds (only serving correctness later, handled at publish
-		// time via PublishBundleActivity, which has the real AppID) — but
-		// images.unoptimized DOES: `next/image`'s default loader is
-		// flatly incompatible with `output: 'export'` and Next.js hard-
-		// fails the build over it, so QA's own build-check needs this
-		// fix too, not just the final publish.
-		ensureNextConfigBasePath(in.Files, "")
+		// Match the publishing build's deployment path. Older workflow
+		// histories may omit AppID; retain their original empty base path.
+		basePath := ""
+		if in.AppID.String() != "00000000-0000-0000-0000-000000000000" {
+			basePath = "/api/v1/apps/" + in.AppID.String() + "/live"
+		}
+		ensureNextConfigBasePath(in.Files, basePath)
 		ensureGlobalsCSSImported(in.Files)
 		if _, buildLog, buildErr := builder.Build(ctx, in.RunID, in.Files); buildErr != nil {
 			// A real, deterministic build failure is unambiguous — no need
