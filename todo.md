@@ -132,3 +132,8 @@ SEC-01–05 → QA-01/02 → clean MVP acceptance and fixes → version/preview/
 - [x] Add source/output file count and byte limits (57157ec; provisional limits).
 - [x] Add regression tests for paths, symlinks, cache copy isolation and source/output limits (7040692, 83b10aa).
 - [ ] Execute sandbox regression tests and Docker integration tests; tune limits based on representative workloads.
+
+- [x] Validate source before cache serialization and bound Docker cleanup (2577222).
+- [x] Add cache hit/miss, expiry and cancellation regression tests (fb6095f).
+- [x] Bound build diagnostics to 256 KiB and clear expired cache on access (9d40147); add log regression test (6944d10).
+- [ ] Verify all recent commits with Go compilation, race detector and Docker integration tests; local network access blocked.
