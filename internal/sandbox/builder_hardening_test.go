@@ -2,6 +2,8 @@ package sandbox
 
 import (
 	"os"
+	"fmt"
+	"strings"
 	"path/filepath"
 	"testing"
 )
@@ -50,5 +52,35 @@ func TestBuildCacheCopyIsolation(t *testing.T) {
 	copied["index.html"] = "modified"
 	if original["index.html"] != "original" {
 		t.Fatal("cache copy shares mutable map")
+	}
+}
+
+func TestBuildRejectsOversizedSource(t *testing.T) {
+	if err := writeFiles(t.TempDir(), map[string]string{"large": strings.Repeat("x", 16*1024*1024+1)}); err == nil {
+		t.Fatal("accepted oversized source")
+	}
+}
+
+func TestBuildRejectsTooManySourceFiles(t *testing.T) {
+	files := make(map[string]string)
+	for i := 0; i < 2001; i++ {
+		files[fmt.Sprintf("file-%d", i)] = ""
+	}
+	if err := writeFiles(t.TempDir(), files); err == nil {
+		t.Fatal("accepted too many source files")
+	}
+}
+
+func TestBuildRejectsOversizedOutput(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "large")
+	if err := os.WriteFile(path, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Truncate(path, 64*1024*1024+1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readFiles(root); err == nil {
+		t.Fatal("accepted oversized output")
 	}
 }
