@@ -1,6 +1,12 @@
 package sandbox
 
 import (
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"time"
+
+	"github.com/google/uuid"
 	"os"
 	"fmt"
 	"strings"
@@ -82,5 +88,45 @@ func TestBuildRejectsOversizedOutput(t *testing.T) {
 	}
 	if _, err := readFiles(root); err == nil {
 		t.Fatal("accepted oversized output")
+	}
+}
+
+func TestBuildCacheHitWithoutDocker(t *testing.T) {
+	b := NewBuilder()
+	runID := uuid.New()
+	files := map[string]string{"package.json": "{}"}
+	data, err := json.Marshal([]interface{}{runID.String(), b.Image, b.OutputDir, b.MemoryLimit, b.CPULimit, files})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.cacheKey = fmt.Sprintf("%x", sha256.Sum256(data))
+	b.cacheFiles = map[string]string{"index.html": "cached"}
+	b.cacheExpires = time.Now().Add(time.Minute)
+	t.Setenv("PATH", t.TempDir())
+	got, _, err := b.Build(context.Background(), runID, files)
+	if err != nil || got["index.html"] != "cached" {
+		t.Fatalf("expected cache hit: %v, %v", got, err)
+	}
+	got["index.html"] = "modified"
+	if b.cacheFiles["index.html"] != "cached" {
+		t.Fatal("returned cache map is mutable")
+	}
+	if _, _, err := b.Build(context.Background(), uuid.New(), files); err == nil {
+		t.Fatal("cache reused across runs")
+	}
+	if _, _, err := b.Build(context.Background(), runID, map[string]string{"package.json": "{ }"}); err == nil {
+		t.Fatal("cache reused after source change")
+	}
+	b.cacheExpires = time.Now().Add(-time.Second)
+	if _, _, err := b.Build(context.Background(), runID, files); err == nil {
+		t.Fatal("expired cache reused")
+	}
+}
+
+func TestBuildCancelledBeforeWork(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, _, err := NewBuilder().Build(ctx, uuid.New(), nil); err != context.Canceled {
+		t.Fatalf("expected cancellation, got %v", err)
 	}
 }
