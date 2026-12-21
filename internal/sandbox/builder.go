@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"io/fs"
 	"strings"
 	"sync"
 	"time"
@@ -101,7 +102,7 @@ func (b *Builder) Build(ctx context.Context, runID uuid.UUID, files map[string]s
 		return nil, "", fmt.Errorf("write staging files: %w", err)
 	}
 
-	containerName := "appgent-build-" + runID.String()
+	containerName := "appgent-build-" + runID.String() + "-" + uuid.NewString()
 	createArgs := []string{
 		"create", "--name", containerName,
 		"--memory", b.MemoryLimit,
@@ -173,7 +174,10 @@ func cloneBuildFiles(files map[string]string) map[string]string {
 
 func writeFiles(root string, files map[string]string) error {
 	for path, content := range files {
-		full := filepath.Join(root, filepath.Clean("/"+path))
+		if !fs.ValidPath(path) || path == "." || strings.Contains(path, "\\") {
+			return fmt.Errorf("invalid source path: %q", path)
+		}
+		full := filepath.Join(root, filepath.FromSlash(path))
 		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
 			return err
 		}
@@ -192,6 +196,9 @@ func readFiles(root string) (map[string]string, error) {
 		}
 		if info.IsDir() {
 			return nil
+		}
+		if !info.Mode().IsRegular() {
+			return fmt.Errorf("non-regular build output: %s", path)
 		}
 		rel, err := filepath.Rel(root, path)
 		if err != nil {
