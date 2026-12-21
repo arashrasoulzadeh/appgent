@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"io/fs"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -70,6 +70,12 @@ func NewBuilder() *Builder {
 // build failure, since that's the only useful diagnostic for whatever the
 // LLM's generated code did wrong.
 func (b *Builder) Build(ctx context.Context, runID uuid.UUID, files map[string]string) (map[string]string, string, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, "", err
+	}
+	if err := validateBuildSource(files); err != nil {
+		return nil, "", err
+	}
 	// Reuse only the immediately preceding successful build for the same
 	// run and exact source/configuration. Bound retained output to 16 MiB.
 	keyData, err := json.Marshal([]interface{}{runID.String(), b.Image, b.OutputDir, b.MemoryLimit, b.CPULimit, files})
@@ -117,7 +123,11 @@ func (b *Builder) Build(ctx context.Context, runID uuid.UUID, files map[string]s
 	if out, err := exec.CommandContext(ctx, "docker", createArgs...).CombinedOutput(); err != nil {
 		return nil, "", fmt.Errorf("docker create: %w: %s", err, out)
 	}
-	defer exec.Command("docker", "rm", "-f", containerName).Run()
+	defer func() {
+		cleanupCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		_ = exec.CommandContext(cleanupCtx, "docker", "rm", "-f", containerName).Run()
+	}()
 
 	// Copy the staged source tree into the container's /app before it
 	// starts. The trailing "/." copies stagingDir's CONTENTS into /app,
@@ -172,21 +182,28 @@ func cloneBuildFiles(files map[string]string) map[string]string {
 	return cloned
 }
 
-func writeFiles(root string, files map[string]string) error {
+func validateBuildSource(files map[string]string) error {
 	if len(files) > 2000 {
 		return fmt.Errorf("too many source files")
 	}
 	var total int64
-	for _, content := range files {
+	for path, content := range files {
+		if !fs.ValidPath(path) || path == "." || strings.Contains(path, "\\") {
+			return fmt.Errorf("invalid source path: %q", path)
+		}
 		total += int64(len(content))
 		if total > 16*1024*1024 {
 			return fmt.Errorf("source exceeds size limit")
 		}
 	}
+	return nil
+}
+
+func writeFiles(root string, files map[string]string) error {
+	if err := validateBuildSource(files); err != nil {
+		return err
+	}
 	for path, content := range files {
-		if !fs.ValidPath(path) || path == "." || strings.Contains(path, "\\") {
-			return fmt.Errorf("invalid source path: %q", path)
-		}
 		full := filepath.Join(root, filepath.FromSlash(path))
 		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
 			return err
