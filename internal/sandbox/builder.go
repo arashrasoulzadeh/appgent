@@ -44,6 +44,7 @@ type Builder struct {
 	cacheKey string
 	cacheFiles map[string]string
 	cacheLog string
+	cacheExpires time.Time
 
 	Image        string
 	OutputDir    string // directory inside the build container holding the static export, e.g. "out" for Next.js `output: 'export'`
@@ -76,7 +77,7 @@ func (b *Builder) Build(ctx context.Context, runID uuid.UUID, files map[string]s
 	}
 	key := fmt.Sprintf("%x", sha256.Sum256(keyData))
 	b.cacheMu.Lock()
-	if b.cacheKey == key && b.cacheFiles != nil && ctx.Err() == nil {
+	if b.cacheKey == key && b.cacheFiles != nil && time.Now().Before(b.cacheExpires) && ctx.Err() == nil {
 		built := cloneBuildFiles(b.cacheFiles)
 		log := b.cacheLog
 		b.cacheMu.Unlock()
@@ -104,6 +105,9 @@ func (b *Builder) Build(ctx context.Context, runID uuid.UUID, files map[string]s
 	createArgs := []string{
 		"create", "--name", containerName,
 		"--memory", b.MemoryLimit,
+		"--pids-limit", "256",
+		"--security-opt", "no-new-privileges",
+		"--cap-drop", "ALL",
 		"--cpus", b.CPULimit,
 		"-w", "/app",
 		b.Image,
@@ -153,6 +157,7 @@ func (b *Builder) Build(ctx context.Context, runID uuid.UUID, files map[string]s
 		b.cacheKey = key
 		b.cacheFiles = cloneBuildFiles(built)
 		b.cacheLog = buildLog
+		b.cacheExpires = time.Now().Add(5 * time.Minute)
 		b.cacheMu.Unlock()
 	}
 	return built, buildLog, nil
