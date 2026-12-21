@@ -95,10 +95,10 @@ func NewQAAgent(provider ai.Provider, model string) (*QAAgent, error) {
 }
 
 func (a *QAAgent) Execute(ctx context.Context, in temporal.QAInput) (temporal.QAOutput, error) {
-	buildOutput := "Build succeeded with 0 errors"
-	linkOutput := "All internal links valid"
-	a11yOutput := "No a11y violations found"
-	pwaOutput := "Manifest and SW valid"
+	buildOutput := "Not checked: no build runner or source files available"
+	linkOutput := "Not checked: deterministic link crawler not implemented"
+	a11yOutput := "Not checked: browser accessibility audit not implemented"
+	pwaOutput := "Not checked: manifest and service worker audit not implemented"
 
 	// Run the SAME real Docker build PublishBundleActivity will later run,
 	// before ever asking the LLM to review anything — this template is
@@ -110,8 +110,8 @@ func (a *QAAgent) Execute(ctx context.Context, in temporal.QAInput) (temporal.QA
 	// that silently failed to generate) pass QA and only surface much
 	// later, at publish time, with no chance to retry-with-feedback.
 	// builder is nil in unit tests that don't call SetBuilder and in
-	// in.Files == nil calls (nothing to build yet) — both fall back to the
-	// previous "assume it builds" behavior rather than erroring.
+	// in.Files == nil calls (nothing to build yet) — both fall back to an
+	// explicit unchecked result rather than claiming success.
 	if builder != nil && len(in.Files) > 0 {
 		ensureTsConfigPathAlias(in.Files)
 		// basePath's actual value doesn't affect whether the build
@@ -130,6 +130,7 @@ func (a *QAAgent) Execute(ctx context.Context, in temporal.QAInput) (temporal.QA
 			// the missing-component-import structural check in workflow.go.
 			return temporal.QAOutput{Passed: false, Issues: buildErrorIssues(buildErr, buildLog)}, nil
 		}
+		buildOutput = "Build succeeded with 0 errors"
 	}
 
 	var buf bytes.Buffer
