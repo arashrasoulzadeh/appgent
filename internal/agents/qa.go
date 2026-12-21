@@ -95,6 +95,12 @@ func NewQAAgent(provider ai.Provider, model string) (*QAAgent, error) {
 }
 
 func (a *QAAgent) Execute(ctx context.Context, in temporal.QAInput) (temporal.QAOutput, error) {
+	if builder == nil {
+		return temporal.QAOutput{}, fmt.Errorf("QA build runner not configured")
+	}
+	if len(in.Files) == 0 {
+		return temporal.QAOutput{Passed: false, Issues: []temporal.QAIssue{{Severity: "blocking", Message: "No source files to validate"}}}, nil
+	}
 	buildOutput := "Not checked: no build runner or source files available"
 	linkOutput := "Not checked: deterministic link crawler not implemented"
 	a11yOutput := "Not checked: browser accessibility audit not implemented"
@@ -177,6 +183,9 @@ func (a *QAAgent) Execute(ctx context.Context, in temporal.QAInput) (temporal.QA
 		return temporal.QAOutput{}, fmt.Errorf("AI provider call: %w", err)
 	}
 
+	if len(resp.Choices) == 0 {
+		return temporal.QAOutput{}, fmt.Errorf("AI provider returned no QA choices")
+	}
 	var output temporal.QAOutput
 	err = json.Unmarshal([]byte(resp.Choices[0].Message.Content), &output)
 	if err != nil {
