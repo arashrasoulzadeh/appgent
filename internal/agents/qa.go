@@ -95,11 +95,11 @@ func NewQAAgent(provider ai.Provider, model string) (*QAAgent, error) {
 }
 
 func (a *QAAgent) Execute(ctx context.Context, in temporal.QAInput) (temporal.QAOutput, error) {
+		if len(in.Files) == 0 {
+		return temporal.QAOutput{Passed: false, Issues: []temporal.QAIssue{{Severity: "blocking", Message: "No source files to validate"}}}, nil
+	}
 	if builder == nil {
 		return temporal.QAOutput{}, fmt.Errorf("QA build runner not configured")
-	}
-	if len(in.Files) == 0 {
-		return temporal.QAOutput{Passed: false, Issues: []temporal.QAIssue{{Severity: "blocking", Message: "No source files to validate"}}}, nil
 	}
 	buildOutput := "Not checked: no build runner or source files available"
 	linkOutput := "Not checked: deterministic link crawler not implemented"
@@ -115,9 +115,7 @@ func (a *QAAgent) Execute(ctx context.Context, in temporal.QAInput) (temporal.QA
 	// let real build failures (e.g. "Module not found" for a component
 	// that silently failed to generate) pass QA and only surface much
 	// later, at publish time, with no chance to retry-with-feedback.
-	// builder is nil in unit tests that don't call SetBuilder and in
-	// in.Files == nil calls (nothing to build yet) — both fall back to an
-	// explicit unchecked result rather than claiming success.
+	// Missing source and missing builder are rejected above.
 	if builder != nil && len(in.Files) > 0 {
 		ensureTsConfigPathAlias(in.Files)
 		// Match the publishing build's deployment path. Older workflow
