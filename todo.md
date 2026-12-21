@@ -124,3 +124,7 @@ SEC-01–05 → QA-01/02 → clean MVP acceptance and fixes → version/preview/
 - [x] Implement bounded same-run, exact-input worker-local build reuse (b058bc0; unverified).
 - [ ] Verify cache hit/miss, concurrent runs, memory limits, cancellation, mutable image tags and dependency resolution; add expiry and toolchain identity before production rollout.
 - [ ] Measure cache hit rate and generation latency; assess multi-worker durable artifact reuse.
+
+- [x] Add five-minute cache expiry, container PID limit, no-new-privileges and capability dropping (81df825; tests pending).
+- [x] Reject invalid source paths and non-regular output files; unique build container names (aa42ae6; tests pending).
+- [ ] Verify container restrictions with real Next.js builds; test traversal, symlinks, concurrent builds and cache expiry. Host Docker socket isolation remains open.
