@@ -118,3 +118,9 @@ SEC-01–05 → QA-01/02 → clean MVP acceptance and fixes → version/preview/
 - [ ] PERF-06 Stream progress efficiently, consolidate app-detail polling, add backoff and cancellation.
 - [ ] PERF-07 Benchmark cold/warm generation, build, preview and deployment; record p50/p95 latency, tokens, CPU, memory and API requests before/after.
 - [ ] PERF-08 Cache immutable static assets with content hashes; preserve authorization and deployment invalidation.
+
+### Build reuse implementation progress
+- [x] Pass AppID into QA and align deployment base path (f09af7d, 63f1ccf).
+- [x] Implement bounded same-run, exact-input worker-local build reuse (b058bc0; unverified).
+- [ ] Verify cache hit/miss, concurrent runs, memory limits, cancellation, mutable image tags and dependency resolution; add expiry and toolchain identity before production rollout.
+- [ ] Measure cache hit rate and generation latency; assess multi-worker durable artifact reuse.
