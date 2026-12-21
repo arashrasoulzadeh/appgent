@@ -1,131 +1,108 @@
-# Appgent — Implementation Phases
+# Appgent — consolidated TODO
 
-## Phase 0: Foundation & Scaffolding
-- [ ] 0.1 Initialize Go module (`appgent/`) and shared internal packages structure
-- [ ] 0.2 Initialize Next.js app in `apps/web/` with TypeScript, Tailwind, App Router
-- [ ] 0.3 Create `docker-compose.yml` (Postgres+pgvector, Temporal, MinIO) — **DONE**
-- [ ] 0.4 Create `.env.example` with all required vars — **DONE**
-- [ ] 0.5 Set up Postgres migrations directory (`internal/db/migrations/`)
-- [ ] 0.6 Write migration 0001_users.sql through 0006_design_patterns.sql
-- [ ] 0.7 Create seed binary (`cmd/seed/main.go`) for MVP admin user
-- [ ] 0.8 Verify infra starts: `docker compose up -d && migrate up && go run ./cmd/seed`
+Last audit: 2026-12-21 (main). This is the canonical work backlog. Architecture references: [plan](plan.md), [API](docs/api.md), [agents](docs/agents.md), [workflow](docs/temporal-workflow.md), [runtime decision](docs/open-questions.md), [dev setup](docs/dev-setup.md), [deployment](docs/deploy.md).
+ 
+**Status convention:** [x] = implementation directly observed in source, not a claim that tests pass; [ ] = missing, partial, proposed or awaiting verification. **NEW** denotes recommended scope. P0 blocks public access; P1 completes MVP; P2 prepares production; P3 is optional growth. Do not mark verification complete without test evidence. Audit was targeted, not a full checkout; GitHub code search returned no TODO matches, which does not establish absence of inline TODOs. No open issues were returned; 11 open dependency PRs were returned.
 
-## Phase 1: Go API Server — Core
-- [ ] 1.1 Project layout: `services/api/` with `cmd/api/main.go`
-- [ ] 1.2 DB connection pool + query helpers (`internal/db/`)
-- [ ] 1.3 JWT auth: signup (stub), login, logout, me endpoints
-- [ ] 1.4 `POST /auth/login` — issues HttpOnly session cookie
-- [ ] 1.5 `GET /healthz` — DB connectivity check
-- [ ] 1.6 `GET /apps`, `POST /apps`, `GET /apps/{id}`, `DELETE /apps/{id}`
-- [ ] 1.7 `POST /apps/{id}/regenerate` — creates new run version
-- [ ] 1.8 Run listing: `GET /apps/{id}/runs`
-- [ ] 1.9 Run detail: `GET /apps/{id}/runs/{run_id}` with agent steps
-- [ ] 1.10 SSE endpoint: `GET /apps/{id}/runs/{run_id}/events` (poll Temporal Query or Postgres LISTEN/NOTIFY)
-- [ ] 1.11 Deployments: `POST /apps/{id}/deploy`, `GET /apps/{id}/deployments`
-- [ ] 1.12 Preview: `GET /apps/{id}/runs/{run_id}/preview` (stub Provisioner for now)
-- [ ] 1.13 CORS, structured JSON logging, error handling middleware
+## P0 — Security and correctness (before public access)
 
-## Phase 2: Next.js Frontend — Core
-- [ ] 2.1 Login page (`/login`) — calls `POST /auth/login`
-- [ ] 2.2 Auth context + protected routes, session persistence
-- [ ] 2.3 Dashboard shell (`/dashboard`) — app list, create button
-- [ ] 2.4 "New App" modal/page — name, kind (website/pwa), prompt textarea
-- [ ] 2.5 App detail page — run history table, status badges
-- [ ] 2.6 Run detail view — agent step timeline (Plan/Design/Code/QA), expandable logs
-- [ ] 2.7 SSE connection to `/runs/{run_id}/events` — live progress updates
-- [ ] 2.8 Preview iframe — loads `/preview` URL when run succeeds
-- [ ] 2.9 Deploy button — calls `POST /deploy`, shows deployment status/URL
-- [ ] 2.10 Regenerate action — calls `POST /regenerate` with optional new prompt
-- [ ] 2.11 Responsive layout, dark mode support, loading/error states
+- [ ] SEC-01 **NEW:** remove plaintext password printing from cmd/seed/main.go; reject default credentials and JWT secrets in production; rotate any exposed credentials. Compose currently hardcodes database and MinIO defaults.
+- [ ] SEC-02 **NEW:** isolate generated previews/live sites on separate origins from the API and dashboard; review cookie scope, iframe sandbox, CSP, service-worker scope, CORS and cross-app isolation. Public live content currently has an API route.
+- [ ] SEC-03 **NEW:** move untrusted npm/build execution to a dedicated least-privilege runner; remove worker's root-equivalent host Docker socket access, use non-root builds, restricted egress, no secrets, dropped capabilities, PID/disk/output limits and cleanup on timeout. Existing builder has CPU/memory/time limits only; inspect symlinks and binary artifact handling.
+- [ ] SEC-04 **NEW:** enforce source path, file count, source/built bundle size (original target ~2 MB source), archive and dependency policies; test traversal, symlinks, oversized output and malicious packages.
+- [ ] SEC-05 **NEW:** test ownership on every app/run/files/edit/SSE/deployment endpoint; CSRF, session expiry/revocation, login throttling, input validation and secret redaction.
+- [ ] QA-01 Replace hardcoded successful link/a11y/PWA results in internal/agents/qa.go with real checks: crawl built routes, axe-core browser checks, manifest/icons, service-worker registration and offline/cache behavior. Missing builder must not report success in production. Preserve deterministic build gate; add lint/type checks and test blocking vs warning semantics.
+- [ ] QA-02 Ensure repaired builds pass full QA again before ready/publish; never expose failed or unsafe output as a successful deployment. Provide safe needs_review diagnostics and preview only when a valid isolated artifact exists.
+- [ ] DEP-01 Review security-relevant Go dependency updates (#20) and all remaining dependency PRs below; verify compatibility and CI before merge.
 
-## Phase 3: Temporal Worker — Skeleton
-- [ ] 3.1 Project layout: `services/worker/` with `cmd/worker/main.go`
-- [ ] 3.2 Register `GenerateAppWorkflow` with stub activities
-- [ ] 3.3 Activity stubs: Plan, Design, Code, QA, PersistRunResult
-- [ ] 3.4 Workflow executes activities sequentially (no parallel yet)
-- [ ] 3.5 Activity options: timeouts, retry policy (transient failures)
-- [ ] 3.6 Query handler: `status` for live progress
-- [ ] 3.7 Worker config: `MaxConcurrentActivityExecutionSize` from env
-- [ ] 3.8 End-to-end test: API starts workflow → worker runs → status updates → UI shows progress
+## P1 — Complete and verify the MVP
 
-## Phase 4: OpenRouter Client & Plan Activity
-- [ ] 4.1 `internal/openrouter/client.go` — HTTP client, request/response, model param
-- [ ] 4.2 Plan prompt template (`internal/agents/prompts/plan.tmpl`)
-- [ ] 4.3 `PlanActivity` — calls OpenRouter, parses JSON to `PlanOutput`
-- [ ] 4.4 Persist `agent_steps` row on success (input/output/model/tokens)
-- [ ] 4.5 RAG context: pgvector similarity search for `DesignPattern` (empty for MVP)
-- [ ] 4.6 Integration test: real OpenRouter call → valid spec → stored in DB
+### Foundation and API (original phases 0–1)
+- [x] Go module/shared packages, Next.js TypeScript/Tailwind app, Compose Postgres/pgvector/Temporal/MinIO, env example, seed binary and DB pool exist.
+- [x] API entrypoint registers login/logout/me, health, app CRUD (list/create/read/delete), regenerate, run list/detail/events, preview, deployment list/create and file browse/edit routes; rate limiter is wired.
+- [ ] Verify all migrations (original users through design_patterns plus subsequent migrations), clean install, migration upgrade/rollback, seed idempotency, infra readiness and health DB connectivity.
+- [ ] Verify auth cookies, CORS, structured logging/error middleware, all API contracts and ownership with integration tests; reconcile signup stub vs intentionally seeded-only MVP.
+- [ ] Verify atomic app/run creation, workflow start failure recovery, delete cascades and object cleanup; test concurrent creates against existing 10-app cap.
+- [ ] Verify SSE reconnect, terminal events, cancellation and authorization; confirm UI progress matches persisted state.
 
-## Phase 5: Code Activity (Sequential First)
-- [ ] 5.1 Code prompt template (`internal/agents/prompts/code.tmpl`)
-- [ ] 5.2 `CodeActivity` — generates `map[string]string` files from Spec (+ DesignTokens if available)
-- [ ] 5.3 Write files to MinIO at `runs/{run_id}/`
-- [ ] 5.4 Persist `agent_steps` with file manifest + token counts
-- [ ] 5.5 Handle `AppKind == "pwa"` — emit `manifest.json`, `sw.js`, registration
-- [ ] 5.6 Enforce max bundle size (~2MB source)
-- [ ] 5.7 Integration test: Plan → Code → valid Next.js project in MinIO
+### Frontend (original phases 2 and 11)
+- [x] Login page, dashboard with app creation/name/kind/prompt, app detail page, regenerate/edit/deploy handlers and frontend API client exist; dashboard includes loading/error states, dark/responsive styling and deployment polling.
+- [ ] Verify protected routes/session persistence, run history selection, agent timeline and expandable logs/token counts, SSE consumption, preview iframe, deploy status/URL and expiry/error handling across desktop/mobile.
+- [ ] Complete version restore and file-level diff; allow deploying an explicitly selected successful run rather than silently selecting the latest.
+- [ ] **NEW:** improve prompt iteration with contextual follow-up edits, clear change summaries, undo/rollback and confirmation before destructive actions; preserve prior versions. Existing file-targeted AI edit is a foundation, not a new task to reimplement.
+- [ ] **NEW:** add cancel generation, retry failed stage without full regeneration, actionable error messages and clear progress/estimated usage.
+- [ ] **NEW:** source ZIP download and portable project export; verify exported source builds independently.
 
-## Phase 6: Design Activity (Parallel with Code)
-- [ ] 6.1 Design prompt template (`internal/agents/prompts/design.tmpl`)
-- [ ] 6.2 `DesignActivity` — produces `DesignTokens` (colors, spacing, typography, radius) + CopyTone
-- [ ] 6.3 Workflow: start Design + Code as Futures concurrently
-- [ ] 6.4 Signal/timeout handoff: if Design finishes within 20s of Code start, re-invoke Code with tokens
-- [ ] 6.5 Persist Design step; Code step references Design tokens
-- [ ] 6.6 Integration test: parallel execution, token handoff works
+### Generation pipeline (original phases 3–7)
+- [x] Worker entrypoint, GenerateAppWorkflow, real Plan/Design/Code/QA agents, OpenRouter HTTP client, structured outputs, concurrent design/code workflow and bounded QA/build repair paths exist.
+- [x] Source persistence and separate built bundle, missing-component detection, targeted build repair and RedeployWorkflow exist.
+- [ ] Verify activity registration, timeout/retry policies, worker concurrency env, progress query or persisted equivalent, final state persistence and workflow replay determinism.
+- [ ] Verify per-attempt agent_steps input/output/model/token persistence, including retries, failed targets and design-token references.
+- [ ] Verify design/code handoff and fallback; document actual behavior versus old 20-second signal/reinvoke specification; test parallel and sequential generation modes.
+- [ ] Verify Plan schema validation, Code file-block parsing, manifest completeness, static export config and website/PWA generation end-to-end.
+- [ ] Verify QA max retries, needs_review and failure states; handle unattributed/root config build errors and prevent endless repair loops.
+- [ ] **NEW:** provider contract tests for OpenRouter/OpenAI/Anthropic/Ollama/GapGPT, model configuration precedence, structured-output capability, rate limits, timeouts, malformed/truncated responses and cost-aware fallback. Provider options are already present in env configuration.
+- [ ] **NEW:** generation quality benchmark with representative landing page, multi-page site, dashboard and offline PWA prompts; track success rate, latency, cost and visual/functional quality.
+- [ ] **NEW:** validate generated forms and integrations; clearly label mock data/nonfunctional actions, never claim a static export provides a real backend.
 
-## Phase 7: QA Activity + Retry Loop
-- [ ] 7.1 QA prompt template (`internal/agents/prompts/qa.tmpl`) — for interpreting tool output
-- [ ] 7.2 `QAActivity` — deterministic checks:
-  - [ ] `npm install && next build` (or `next lint`)
-  - [ ] Broken internal link crawl (against Spec pages)
-  - [ ] Basic a11y (axe-core on static output)
-  - [ ] PWA: manifest.json validation, SW registration + cache strategy
-- [ ] 7.3 LLM interprets raw tool output → structured `QAIssue[]` (blocking/warning)
-- [ ] 7.4 `Passed` = build success + zero blocking issues
-- [ ] 7.5 Workflow retry loop: max 3 QA retries, feed issues back to Code
-- [ ] 7.6 On max retries: status = `needs_review`, partial bundle still previewable
-- [ ] 7.7 Persist every QA/Code retry as separate `agent_steps` (attempt tracking)
+### Preview and deployment (original phases 8–9)
+- [x] StaticExportProvisioner and Provisioner interface exist; Docker builder compiles Next.js static output; API serves run/live files rather than exposing signed MinIO URLs; source and built files have separate prefixes.
+- [x] Deploy/redeploy workflow and API routes exist; redeploy can rebuild saved source without full regeneration.
+- [ ] Verify preview asset routing, basePath, deep links, fonts/images/binary files, MIME types, cache headers, expiry/access and PWA service-worker behavior.
+- [ ] Verify promotion, deployment records, status UI, old artifact removal, atomic publish and rollback; failed deploy must not break last working live version.
+- [ ] Finish original persistent per-app subdomain hosting/TLS requirement; evaluate reverse proxy/DNS wildcard and isolated origins before exposing public apps. Signed MinIO URL and no-op teardown were superseded by API serving; verify actual cleanup semantics.
+- [ ] **NEW:** shareable revocable preview links, responsive viewport controls, open-in-new-tab and unpublish.
+- [ ] **NEW:** support real offline PWA install, update and cache invalidation; test on browser/device, not just manifest presence.
 
-## Phase 8: Preview — Static Export (Decision: Static Export Only)
-- [ ] 8.1 Implement `internal/sandbox.Provisioner` with `StaticExportProvisioner`
-- [ ] 8.2 `Provision(ctx, runID, files)` → signed MinIO URL (TTL: 1h) for `runs/{run_id}/index.html`
-- [ ] 8.3 `Teardown(ctx, runID)` — no-op (signed URLs expire automatically)
-- [ ] 8.4 Wire into workflow: after QA pass, call Provision, store preview URL in `generation_runs.preview_url`
-- [ ] 8.5 API `/preview` endpoint returns signed URL
-- [ ] 8.6 Frontend: iframe loads preview URL, handles expiry gracefully
-- [ ] 8.7 Code agent: enforce `output: 'export'` in `next.config.js` for all generated apps
+### MVP acceptance
+- [ ] Run clean Compose setup, migrations and seed; run go test ./..., frontend lint/build/Vitest/Playwright and integration tests.
+- [ ] Demonstrate login → create website/PWA → Plan/Design/Code/QA → preview → edit/regenerate → deploy → reload/live access → rollback/delete; test failure and retry paths without requiring paid AI in CI.
+- [ ] Record test results, commit SHA and known limitations before declaring MVP complete.
 
-## Phase 9: Deploy — Static Hosting
-- [ ] 9.1 `Promote(ctx, appID, runID)` → copy `runs/{run_id}/` to `apps/{slug}/` in MinIO
-- [ ] 9.2 Configure Caddy/CloudFront: `{slug}.appgent.app` → `apps/{slug}/` with SSL
-- [ ] 9.3 `POST /apps/{id}/deploy` — calls Promote, creates `deployments` row with live URL
-- [ ] 9.4 `GET /apps/{id}/deployments` — lists live deployments
-- [ ] 9.5 Frontend: deploy button, shows live URL, status
+## P2 — Production readiness and quality
 
-## Phase 10: Vector DB + RAG Context
-- [ ] 10.1 Seed `design_patterns` table with component/layout/copy examples
-- [ ] 10.2 Embedding model selection + pgvector index tuning
-- [ ] 10.3 Plan activity: query similar patterns, inject into prompt as `RAGContext`
-- [ ] 10.4 Design activity: same RAG context for token generation
-- [ ] 10.5 Background job: extract patterns from successful runs → add to library
+### RAG (original phase 10)
+- [x] pgvector similarity query, AddPattern, seed pattern definitions and extraction helper exist in internal/rag/service.go; Plan/Design/Code agents call RAG.
+- [ ] Verify seed execution, extraction wiring/background job, embedding model compatibility/dimensions, index tuning, deduplication and fallback when embeddings fail.
+- [ ] **NEW:** prevent private user code/secrets from entering shared RAG; require opt-in/sanitization, provenance, deletion and quality review.
 
-## Phase 11: Polish & Observability
-- [ ] 11.1 Run history UI — version picker, diff view (file-level)
-- [ ] 11.2 Agent step timeline — expandable input/output JSON, token usage
-- [ ] 11.3 Error states — friendly messages for auth, rate limits, sandbox failures
-- [ ] 11.4 Structured JSON logs across API + worker (request IDs, correlation)
-- [ ] 11.5 Temporal Web UI integration — workflow links from run detail
-- [ ] 11.6 Rate limiting per user (workflow start throttle)
-- [ ] 11.7 Usage tracking — `tokens_used` aggregation per user/app
+### Operations (original phase 11)
+- [ ] Verify structured API/worker logs with request/run IDs, Temporal UI workflow links and user-friendly errors.
+- [ ] Verify per-user workflow-start throttling and token aggregation per user/app; existing generic API rate limit is not proof of spend control.
+- [ ] **NEW:** hard token/cost/concurrency/storage budgets, idempotency, quotas and cancellation before real signup.
+- [ ] **NEW:** health/readiness probes, pinned images, automated CI release/deploy, vulnerability scanning, backup/restore drills for Postgres/MinIO, retention and orphan cleanup.
+- [ ] **NEW:** metrics/alerts for queue lag, build failures, latency, provider errors, disk and cost; admin diagnostics and runbook.
+- [ ] **NEW:** real registration/invite, email verification, password reset or OAuth, account deletion/export and privacy controls; keep seeded-only mode until P0 and budgets pass.
+- [ ] **NEW:** billing/usage dashboard and subscription/credits only after cost accounting works; audit logs and abuse reporting/takedown for public sites.
 
----
+## P3 — Product expansion (proposed, not committed scope)
+- [ ] Custom domains with ownership verification and TLS (original deferred feature).
+- [ ] Template gallery, reusable design systems, asset/image uploads and brand kits.
+- [ ] Visual editor, direct code editor with validation, GitHub import/export and collaboration.
+- [ ] Optional managed backend/data/auth/forms integrations for genuinely functional apps; separate architecture decision from static MVP.
+- [ ] SEO metadata, sitemap, analytics, localization/RTL and accessibility/performance reports for generated sites.
+- [ ] Team workspaces, roles, sharing and approval flows.
 
-## Open Questions (Blockers)
-- [ ] **Sandbox runtime** — Freestyle VMs vs self-managed (must resolve before Phase 8)
+## Maintenance — open pull requests
+Review/rebase, run tests and merge compatible updates; do not merge blindly.
+- [ ] [#20](https://github.com/arashrasoulzadeh/appgent/pull/20) — Go modules
+- [ ] [#19](https://github.com/arashrasoulzadeh/appgent/pull/19) — frontend dependencies
+- [ ] [#13](https://github.com/arashrasoulzadeh/appgent/pull/13) — dev dependencies
+- [ ] [#11](https://github.com/arashrasoulzadeh/appgent/pull/11) — Node types
+- [ ] [#8](https://github.com/arashrasoulzadeh/appgent/pull/8) — TypeScript
+- [ ] [#6](https://github.com/arashrasoulzadeh/appgent/pull/6) — React
+- [ ] [#5](https://github.com/arashrasoulzadeh/appgent/pull/5) — setup-go
+- [ ] [#4](https://github.com/arashrasoulzadeh/appgent/pull/4) — setup-node
+- [ ] [#3](https://github.com/arashrasoulzadeh/appgent/pull/3) — checkout
+- [ ] [#2](https://github.com/arashrasoulzadeh/appgent/pull/2) — Codecov
+- [ ] [#1](https://github.com/arashrasoulzadeh/appgent/pull/1) — release action
 
-## Notes
-- Phases 0–3 can be done in parallel by different people
-- Phases 4–7 are sequential (each builds on previous)
-- Phase 8 unblocks preview UX; Phase 9 unblocks deploy
-- Phase 10 is a quality multiplier, not required for MVP
-- Phase 11 is ongoing polish
+## Documentation and decisions
+- [x] Static export selected and implemented for MVP; runtime sandbox for arbitrary server-side apps is not required for current static hosting. Build isolation remains P0.
+- [ ] Synchronize plan.md, docs/open-questions.md, API/workflow/agent/environment/data-model/dev-setup/deploy docs with current code: static API serving, multiple AI providers, file edit/redeploy, actual ports/toolchain (Go 1.26.8, Next.js 16), current status and security limitations.
+- [ ] Decide whether future dynamic apps use managed backends or isolated runtime; defer until static MVP passes acceptance.
+- [ ] Perform full checkout audit of all inline TODO/FIXME, docs, migrations, tests, CI and branches; merge newly discovered unfinished work here. Code search returned no results during this audit.
+- [ ] Keep this file current in every implementation PR; link evidence and remove duplicate backlogs from other docs after preserving architecture rationale.
+
+## Recommended execution order
+SEC-01–05 → QA-01/02 → clean MVP acceptance and fixes → version/preview/deploy UX → RAG and operations → public signup/billing → optional expansion. Dependency security review can run in parallel.
