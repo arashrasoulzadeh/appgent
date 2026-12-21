@@ -642,7 +642,7 @@ func GenerateAppWorkflow(ctx workflow.Context, in GenerateAppInput) (result Gene
 	// CodeActivity generates one page/shared-file-set per call and can be
 	// the slowest step when the underlying model is a slow/overloaded
 	// free-tier one — give it its own longer timeout rather than sharing
-	// the 5-minute default with the lighter Plan/Design/QA activities.
+	// the 5-minute default with the lighter Plan/Design activities.
 	// The AI provider HTTP client itself times out at 240s (internal/ai);
 	// with up to 3 retries that's up to 12 minutes, so this needs real
 	// headroom above that, not just above one attempt.
@@ -1094,7 +1094,15 @@ func GenerateAppWorkflow(ctx workflow.Context, in GenerateAppInput) (result Gene
 			}
 			qaOutput = QAOutput{Passed: false, Issues: issues}
 		} else {
-			qaErr := workflow.ExecuteActivity(ctx, qaActivityName, QAInput{
+			// Preserve existing workflow histories while allowing new QA executions
+			// enough time for both the Docker build and provider retries.
+			qaCtx := ctx
+			if workflow.GetVersion(ctx, "qa-activity-timeout-v1", workflow.DefaultVersion, 1) == 1 {
+				qaOptions := ao
+				qaOptions.StartToCloseTimeout = 25 * time.Minute
+				qaCtx = workflow.WithActivityOptions(ctx, qaOptions)
+			}
+			qaErr := workflow.ExecuteActivity(qaCtx, qaActivityName, QAInput{
 				AppID: in.AppID,
 				RunID:   in.RunID,
 				Attempt: attempt,
