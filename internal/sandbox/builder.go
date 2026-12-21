@@ -84,6 +84,11 @@ func (b *Builder) Build(ctx context.Context, runID uuid.UUID, files map[string]s
 	}
 	key := fmt.Sprintf("%x", sha256.Sum256(keyData))
 	b.cacheMu.Lock()
+	if !time.Now().Before(b.cacheExpires) {
+		b.cacheKey = ""
+		b.cacheFiles = nil
+		b.cacheLog = ""
+	}
 	if b.cacheKey == key && b.cacheFiles != nil && time.Now().Before(b.cacheExpires) && ctx.Err() == nil {
 		built := cloneBuildFiles(b.cacheFiles)
 		log := b.cacheLog
@@ -136,8 +141,12 @@ func (b *Builder) Build(ctx context.Context, runID uuid.UUID, files map[string]s
 		return nil, "", fmt.Errorf("docker cp in: %w: %s", err, out)
 	}
 
-	out, err := exec.CommandContext(ctx, "docker", "start", "-a", containerName).CombinedOutput()
-	buildLog := string(out)
+	logs := &boundedBuildLog{limit: 256 * 1024}
+	cmd := exec.CommandContext(ctx, "docker", "start", "-a", containerName)
+	cmd.Stdout = logs
+	cmd.Stderr = logs
+	err = cmd.Run()
+	buildLog := logs.String()
 	if err != nil {
 		return nil, buildLog, fmt.Errorf("build failed: %w\n%s", err, truncate(buildLog, 4000))
 	}
@@ -251,4 +260,33 @@ func truncate(s string, n int) string {
 		return s
 	}
 	return s[:n] + strings.TrimSpace(fmt.Sprintf("\n... (%d more bytes)", len(s)-n))
+}
+
+ // boundedBuildLog retains the tail of build diagnostics while limiting memory.
+type boundedBuildLog struct {
+	mu sync.Mutex
+	data []byte
+	limit int
+}
+
+func (l *boundedBuildLog) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	n := len(p)
+	if n >= l.limit {
+		l.data = append(l.data[:0], p[n-l.limit:]...)
+	} else {
+		if excess := len(l.data)+n-l.limit; excess > 0 {
+			copy(l.data, l.data[excess:])
+			l.data = l.data[:len(l.data)-excess]
+		}
+		l.data = append(l.data, p...)
+	}
+	return n, nil
+}
+
+func (l *boundedBuildLog) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return string(l.data)
 }
