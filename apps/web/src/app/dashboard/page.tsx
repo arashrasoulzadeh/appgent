@@ -43,15 +43,43 @@ export default function DashboardPage() {
     loadApps()
   }, [loadApps])
 
-  // Polls every 1s while any app is still generating or deploying, so
-  // status badges (generating -> ready/needs_review/failed, deploying ->
-  // live/failed) update on their own instead of requiring a manual
-  // reload. Stops once nothing's in progress.
+  // Poll only while work is active, with no overlapping polling requests.
   const anyInProgress = apps.some((a) => a.status === "generating" || a.deployment_status === "deploying")
   useEffect(() => {
     if (!anyInProgress) return
-    const interval = setInterval(loadApps, 1000)
-    return () => clearInterval(interval)
+    let stopped = false
+    let pending = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const schedule = () => {
+      if (!stopped && !document.hidden && !pending && timer === undefined) {
+        timer = setTimeout(() => {
+          timer = undefined
+          void refresh()
+        }, 2000)
+      }
+    }
+    const refresh = async () => {
+      if (stopped || pending || document.hidden) return
+      pending = true
+      try {
+        await loadApps()
+      } finally {
+        pending = false
+        schedule()
+      }
+    }
+    const onVisibility = () => {
+      if (timer !== undefined) clearTimeout(timer)
+      timer = undefined
+      if (!document.hidden) void refresh()
+    }
+    document.addEventListener("visibilitychange", onVisibility)
+    schedule()
+    return () => {
+      stopped = true
+      if (timer !== undefined) clearTimeout(timer)
+      document.removeEventListener("visibilitychange", onVisibility)
+    }
   }, [anyInProgress, loadApps])
 
   const handleCreateApp = async (e: React.FormEvent) => {
