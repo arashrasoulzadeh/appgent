@@ -38,7 +38,7 @@ func main() {
 		log.Fatalf("seed user: %v", err)
 	}
 
-	fmt.Printf("Seeded admin user: %s / %s\n", email, password)
+	fmt.Printf("Admin seed completed for %s\n", email)
 }
 
 func seedUser(ctx context.Context, pool *pgxpool.Pool, email, password string) error {
