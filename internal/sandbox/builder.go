@@ -2,11 +2,14 @@ package sandbox
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -37,6 +40,11 @@ type BuildRunner interface {
 // against the HOST filesystem, not the worker's — cp works over the Docker
 // API directly and sidesteps that entirely.
 type Builder struct {
+	cacheMu sync.Mutex
+	cacheKey string
+	cacheFiles map[string]string
+	cacheLog string
+
 	Image        string
 	OutputDir    string // directory inside the build container holding the static export, e.g. "out" for Next.js `output: 'export'`
 	Timeout      time.Duration
@@ -60,6 +68,22 @@ func NewBuilder() *Builder {
 // build failure, since that's the only useful diagnostic for whatever the
 // LLM's generated code did wrong.
 func (b *Builder) Build(ctx context.Context, runID uuid.UUID, files map[string]string) (map[string]string, string, error) {
+	// Reuse only the immediately preceding successful build for the same
+	// run and exact source/configuration. Bound retained output to 16 MiB.
+	keyData, err := json.Marshal([]interface{}{runID.String(), b.Image, b.OutputDir, b.MemoryLimit, b.CPULimit, files})
+	if err != nil {
+		return nil, "", fmt.Errorf("encode build key: %w", err)
+	}
+	key := fmt.Sprintf("%x", sha256.Sum256(keyData))
+	b.cacheMu.Lock()
+	if b.cacheKey == key && b.cacheFiles != nil && ctx.Err() == nil {
+		built := cloneBuildFiles(b.cacheFiles)
+		log := b.cacheLog
+		b.cacheMu.Unlock()
+		return built, log, nil
+	}
+	b.cacheMu.Unlock()
+
 	if _, err := exec.LookPath("docker"); err != nil {
 		return nil, "", fmt.Errorf("docker CLI not available in worker image: %w", err)
 	}
@@ -120,7 +144,26 @@ func (b *Builder) Build(ctx context.Context, runID uuid.UUID, files map[string]s
 	if len(built) == 0 {
 		return nil, buildLog, fmt.Errorf("build produced zero files in %s/", b.OutputDir)
 	}
+	size := len(buildLog)
+	for path, content := range built {
+		size += len(path) + len(content)
+	}
+	if size <= 16*1024*1024 && ctx.Err() == nil {
+		b.cacheMu.Lock()
+		b.cacheKey = key
+		b.cacheFiles = cloneBuildFiles(built)
+		b.cacheLog = buildLog
+		b.cacheMu.Unlock()
+	}
 	return built, buildLog, nil
+}
+
+func cloneBuildFiles(files map[string]string) map[string]string {
+	cloned := make(map[string]string, len(files))
+	for path, content := range files {
+		cloned[path] = content
+	}
+	return cloned
 }
 
 func writeFiles(root string, files map[string]string) error {
