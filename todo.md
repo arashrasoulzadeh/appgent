@@ -6,7 +6,8 @@ Last audit: 2026-12-21 (main). This is the canonical work backlog. Architecture 
 
 ## P0 — Security and correctness (before public access)
 
-- [ ] SEC-01 **NEW:** remove plaintext password printing from cmd/seed/main.go; reject default credentials and JWT secrets in production; rotate any exposed credentials. Compose currently hardcodes database and MinIO defaults.
+- [x] SEC-01a Remove plaintext password printing from cmd/seed/main.go (ea43fdc; tests pending).
+- [ ] SEC-01b **NEW:** reject default credentials and JWT secrets in production; rotate any exposed credentials. Compose currently hardcodes database and MinIO defaults.
 - [ ] SEC-02 **NEW:** isolate generated previews/live sites on separate origins from the API and dashboard; review cookie scope, iframe sandbox, CSP, service-worker scope, CORS and cross-app isolation. Public live content currently has an API route.
 - [ ] SEC-03 **NEW:** move untrusted npm/build execution to a dedicated least-privilege runner; remove worker's root-equivalent host Docker socket access, use non-root builds, restricted egress, no secrets, dropped capabilities, PID/disk/output limits and cleanup on timeout. Existing builder has CPU/memory/time limits only; inspect symlinks and binary artifact handling.
 - [ ] SEC-04 **NEW:** enforce source path, file count, source/built bundle size (original target ~2 MB source), archive and dependency policies; test traversal, symlinks, oversized output and malicious packages.
@@ -106,3 +107,13 @@ Review/rebase, run tests and merge compatible updates; do not merge blindly.
 
 ## Recommended execution order
 SEC-01–05 → QA-01/02 → clean MVP acceptance and fixes → version/preview/deploy UX → RAG and operations → public signup/billing → optional expansion. Dependency security review can run in parallel.
+
+## Performance backlog
+- [x] PERF-01 Dashboard: serial scheduled polling, 2-second delay, suspend while hidden (bc17d10; tests pending).
+- [ ] PERF-02 Test polling with slow requests, visibility transitions, unmount and terminal statuses; measure request volume.
+- [ ] PERF-03 Reuse QA build artifacts for publishing only when normalized source, basePath, toolchain and dependency lock match; avoid duplicate npm install/build without bypassing QA.
+- [ ] PERF-04 Profile agent latency and token use; reduce repeated context, cap fan-out and cache safe reusable context with tenant isolation.
+- [ ] PERF-05 Profile SQL queries with EXPLAIN ANALYZE; eliminate N+1, add justified indexes and paginate run/step history.
+- [ ] PERF-06 Stream progress efficiently, consolidate app-detail polling, add backoff and cancellation.
+- [ ] PERF-07 Benchmark cold/warm generation, build, preview and deployment; record p50/p95 latency, tokens, CPU, memory and API requests before/after.
+- [ ] PERF-08 Cache immutable static assets with content hashes; preserve authorization and deployment invalidation.
