@@ -12,7 +12,8 @@ Last audit: 2026-12-21 (main). This is the canonical work backlog. Architecture 
 - [ ] SEC-03 **NEW:** move untrusted npm/build execution to a dedicated least-privilege runner; remove worker's root-equivalent host Docker socket access, use non-root builds, restricted egress, no secrets, dropped capabilities, PID/disk/output limits and cleanup on timeout. Existing builder has CPU/memory/time limits only; inspect symlinks and binary artifact handling.
 - [ ] SEC-04 **NEW:** enforce source path, file count, source/built bundle size (original target ~2 MB source), archive and dependency policies; test traversal, symlinks, oversized output and malicious packages.
 - [ ] SEC-05 **NEW:** test ownership on every app/run/files/edit/SSE/deployment endpoint; CSRF, session expiry/revocation, login throttling, input validation and secret redaction.
-- [ ] QA-01 Replace hardcoded successful link/a11y/PWA results in internal/agents/qa.go with real checks: crawl built routes, axe-core browser checks, manifest/icons, service-worker registration and offline/cache behavior. Missing builder must not report success in production. Preserve deterministic build gate; add lint/type checks and test blocking vs warning semantics.
+- [x] QA-01a Report unchecked build/link/a11y/PWA evidence explicitly instead of hardcoded success (78eefbc, 12ddd1c; tests pending).
+- [ ] QA-01 Replace placeholder link/a11y/PWA results in internal/agents/qa.go with real checks: crawl built routes, axe-core browser checks, manifest/icons, service-worker registration and offline/cache behavior. Missing builder must not report success in production. Preserve deterministic build gate; add lint/type checks and test blocking vs warning semantics.
 - [ ] QA-02 Ensure repaired builds pass full QA again before ready/publish; never expose failed or unsafe output as a successful deployment. Provide safe needs_review diagnostics and preview only when a valid isolated artifact exists.
 - [ ] DEP-01 Review security-relevant Go dependency updates (#20) and all remaining dependency PRs below; verify compatibility and CI before merge.
 
@@ -111,7 +112,7 @@ SEC-01–05 → QA-01/02 → clean MVP acceptance and fixes → version/preview/
 ## Performance backlog
 - [x] PERF-01 Dashboard: serial scheduled polling, 2-second delay, suspend while hidden (bc17d10; tests pending).
 - [ ] PERF-02 Test polling with slow requests, visibility transitions, unmount and terminal statuses; measure request volume.
-- [ ] PERF-03 Reuse QA build artifacts for publishing only when normalized source, basePath, toolchain and dependency lock match; avoid duplicate npm install/build without bypassing QA.
+- [ ] PERF-03 First align QA and publish basePath normalization (QA currently uses empty basePath); then reuse QA build artifacts for publishing only when normalized source, basePath, toolchain and dependency lock match; avoid duplicate npm install/build without bypassing QA.
 - [ ] PERF-04 Profile agent latency and token use; reduce repeated context, cap fan-out and cache safe reusable context with tenant isolation.
 - [ ] PERF-05 Profile SQL queries with EXPLAIN ANALYZE; eliminate N+1, add justified indexes and paginate run/step history.
 - [ ] PERF-06 Stream progress efficiently, consolidate app-detail polling, add backoff and cancellation.
