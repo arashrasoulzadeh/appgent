@@ -128,3 +128,7 @@ SEC-01–05 → QA-01/02 → clean MVP acceptance and fixes → version/preview/
 - [x] Add five-minute cache expiry, container PID limit, no-new-privileges and capability dropping (81df825; tests pending).
 - [x] Reject invalid source paths and non-regular output files; unique build container names (aa42ae6; tests pending).
 - [ ] Verify container restrictions with real Next.js builds; test traversal, symlinks, concurrent builds and cache expiry. Host Docker socket isolation remains open.
+
+- [x] Add source/output file count and byte limits (57157ec; provisional limits).
+- [x] Add regression tests for paths, symlinks, cache copy isolation and source/output limits (7040692, 83b10aa).
+- [ ] Execute sandbox regression tests and Docker integration tests; tune limits based on representative workloads.
