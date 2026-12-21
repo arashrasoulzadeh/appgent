@@ -173,6 +173,16 @@ func cloneBuildFiles(files map[string]string) map[string]string {
 }
 
 func writeFiles(root string, files map[string]string) error {
+	if len(files) > 2000 {
+		return fmt.Errorf("too many source files")
+	}
+	var total int64
+	for _, content := range files {
+		total += int64(len(content))
+		if total > 16*1024*1024 {
+			return fmt.Errorf("source exceeds size limit")
+		}
+	}
 	for path, content := range files {
 		if !fs.ValidPath(path) || path == "." || strings.Contains(path, "\\") {
 			return fmt.Errorf("invalid source path: %q", path)
@@ -190,6 +200,7 @@ func writeFiles(root string, files map[string]string) error {
 
 func readFiles(root string) (map[string]string, error) {
 	files := make(map[string]string)
+	var total int64
 	err := filepath.Walk(root, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
 			return err
@@ -204,6 +215,10 @@ func readFiles(root string) (map[string]string, error) {
 		if err != nil {
 			return err
 		}
+		if len(files) >= 10000 || info.Size() > 64*1024*1024-total {
+			return fmt.Errorf("build output exceeds file count or size limit")
+		}
+		total += info.Size()
 		content, err := os.ReadFile(path)
 		if err != nil {
 			return err
