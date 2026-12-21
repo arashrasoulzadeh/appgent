@@ -590,6 +590,7 @@ type CodeOutput struct {
 }
 
 type QAInput struct {
+	AppID uuid.UUID
 	RunID   uuid.UUID
 	Attempt int
 	Files   map[string]string
@@ -1094,6 +1095,7 @@ func GenerateAppWorkflow(ctx workflow.Context, in GenerateAppInput) (result Gene
 			qaOutput = QAOutput{Passed: false, Issues: issues}
 		} else {
 			qaErr := workflow.ExecuteActivity(ctx, qaActivityName, QAInput{
+				AppID: in.AppID,
 				RunID:   in.RunID,
 				Attempt: attempt,
 				Files:   codeOutput.Files,
